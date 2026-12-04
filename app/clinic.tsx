@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import {
   ArrowDown, ArrowDownRight, ArrowLeft, ArrowRight, BookOpen, Boxes, Check, ChevronRight,
   CircleAlert, ClipboardCheck, Coffee, FlaskConical, HandCoins, LayoutGrid, Minus, Plus, Printer, ReceiptText,
-  RotateCcw, Search, Shirt, Table2, Ticket, UserCheck, Users, Wallet, X, type LucideIcon,
+  Flag, MapPin, RotateCcw, Search, Shirt, Table2, Ticket, Trophy, UserCheck, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import {
   SHIRT_PRICE, matches, missions, runFixture, runTest,
@@ -12,6 +12,8 @@ import {
 } from "../lib/cases";
 import { columnLabel, copiedFormula } from "../lib/formula";
 import { newAttempt, resetProgress, updateAttempt, useProgress, type Attempt } from "../lib/progress";
+import { ScrollEffects, ThemeToggle } from "./experience";
+import { walkthroughs } from "../lib/walkthroughs";
 
 const glyphs: Record<string, LucideIcon> = {
   order: Shirt, kits: Boxes, tickets: Ticket, snacks: Coffee, printing: Printer, refunds: Wallet,
@@ -26,23 +28,29 @@ function format(value: number, money: boolean) {
   return money ? currency.format(value) : quantity.format(value);
 }
 
-function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+function focusStep(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView({ block: "start" });
+}
+
+function Modal({ title, children, onClose, alert = false }: { title: string; children: ReactNode; onClose: () => void; alert?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const element = dialog.current;
     element?.showModal();
-    titleRef.current?.focus();
+    if (alert) element?.querySelector<HTMLButtonElement>("[data-cancel]")?.focus();
+    else titleRef.current?.focus();
     return () => element?.close();
-  }, []);
+  }, [alert]);
   return (
-    <dialog ref={dialog} className="modal" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}>
+    <dialog ref={dialog} className="modal" role={alert ? "alertdialog" : undefined} aria-labelledby={titleId} aria-describedby={alert ? `${titleId}-description` : undefined} onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div className="flex items-center justify-between gap-4">
         <h2 ref={titleRef} id={titleId} tabIndex={-1}>{title}</h2>
         <button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={20} /></button>
       </div>
-      {children}
+      <div id={`${titleId}-description`}>{children}</div>
     </dialog>
   );
 }
@@ -98,11 +106,15 @@ export function Clinic() {
           </button>
           <span className="topbar divider" aria-hidden="true" />
           <span className="event-name">Spring fundraiser</span>
-          <button type="button" className="guide-button" onClick={() => setModal("formula")}><BookOpen size={16} /> Formula guide</button>
+          <div className="topbar-actions">
+            <button type="button" className="toolbar-button formula-guide-button" onClick={() => setModal("formula")} aria-label="Formula guide"><BookOpen size={16} /><span>Formula guide</span></button>
+            <ThemeToggle />
+            <button type="button" className="toolbar-button reset-button" onClick={() => setModal("reset")} aria-label="Reset progress"><RotateCcw size={16} /><span>Reset progress</span></button>
+          </div>
         </div>
       </header>
 
-      <main className="shell main" id="main" tabIndex={-1}>
+      <main className={`shell main${!active && !showReport ? " home-screen" : ""}`} id="main" tabIndex={-1}>
         {storage === "session" && <p className="storage-alert" role="status"><CircleAlert size={16} /> Progress lasts for this session.</p>}
         {active ? (
           <>
@@ -152,49 +164,80 @@ export function Clinic() {
         ) : (
           <>
             <section className="home-hero" aria-labelledby="home-title">
-              <div className="home-copy">
-                <span className="home-kicker"><FlaskConical size={16} /> The fundraiser is yours to run</span>
-                <h1 id="home-title" tabIndex={-1} ref={heading}>Make the<br />{" "}numbers <em>work.</em></h1>
-                <p>Get a school fundraiser ready by fixing its spreadsheets. Change real inputs, catch mistakes, and build tests that prove your repairs work.</p>
+              <div className="home-copy" data-reveal>
+                <span className="home-kicker"><Flag size={15} /> One fundraiser. You’re in charge.</span>
+                <h1 id="home-title" tabIndex={-1} ref={heading}>Your path to<br /><em>opening day.</em></h1>
+                <p>A shirt order that costs too much. Tickets that don’t add up. Fix the spreadsheets at each stop and get your school fundraiser ready to open.</p>
                 <div className="home-actions">
                   <button type="button" className="button primary" onClick={() => go(resume ? `station/${resume.id}` : "report")}>
                     {completeCount === missions.length ? "View event report" : Object.keys(progress.attempts).length ? "Continue fundraiser" : "Start the fundraiser"} <ArrowRight size={17} />
                   </button>
                   <button type="button" className="button home-help" onClick={() => setModal("how")}>How to play <BookOpen size={16} /></button>
                 </div>
+                <div className="hero-facts"><span>11 hands-on stations</span><span>No spreadsheet experience needed</span></div>
               </div>
-              <div className="home-visual" aria-hidden="true">
-                <div className="event-ticket">
-                  <div className="event-ticket-icon"><Ticket size={23} /></div>
-                  <div className="event-ticket-copy"><small>Event Lab</small><strong>Spring<br />fundraiser</strong></div>
-                  <div className="event-ticket-stub"><span>Stations verified</span><strong>{completeCount}<small>/{missions.length}</small></strong></div>
-                </div>
-              </div>
+              <aside className="event-pass" data-reveal aria-label="Your fundraiser journey">
+                <div className="pass-top"><span><Ticket size={18} /> Spring fundraiser</span><span>YOUR EVENT PASS</span></div>
+                <div className="pass-destination"><span>Destination</span><strong>Opening day</strong><Flag size={37} strokeWidth={1.5} /></div>
+                <div className="pass-progress"><span>Stations verified</span><strong>{completeCount} <small>/ {missions.length}</small></strong></div>
+                <div className="pass-stamps" aria-hidden="true">{missions.map((mission, index) => <span key={mission.id} data-complete={progress.attempts[mission.id]?.completed || undefined}>{progress.attempts[mission.id]?.completed ? <Check size={13} /> : index + 1}</span>)}</div>
+                <div className="pass-next"><MapPin size={17} /><div><span>{resume ? "Your next stop" : "Destination reached"}</span><strong>{resume?.location ?? "Fundraiser ready!"}</strong></div><ArrowDownRight size={23} /></div>
+              </aside>
             </section>
 
             <section className="station-catalog" aria-labelledby="stations-title">
-              <div className="catalog-heading">
-                <div><h2 id="stations-title">Choose a station</h2><p>Follow the fundraiser in order or jump to a skill you want to practice.</p></div>
-                {completeCount > 0 && <button type="button" className="button secondary" onClick={() => go("report")}>Event report <ArrowRight size={16} /></button>}
+              <div className="catalog-heading" data-reveal>
+                <div><span className="eyebrow">The route</span><h2 id="stations-title">Small fixes. Big opening day.</h2><p>Follow the numbered path, or explore any stop. Every verified repair gets you closer.</p></div>
               </div>
-              {phases.map((phase, index) => <section className="station-group" key={phase} aria-labelledby={`phase-${index}`}>
-                <h3 id={`phase-${index}`}>{phase}</h3>
-                <div className="station-grid">
-                  {missions.filter((mission) => mission.phase === phase).map((mission) => {
-                    const Icon = glyphs[mission.id];
-                    const attempt = progress.attempts[mission.id];
-                    return <article className="station-card" key={mission.id}>
-                      <div className="station-card-top"><span className={`path-icon phase-${index}`}><Icon size={21} /></span>
-                        {attempt?.completed && <span className="station-complete"><Check size={14} /> Verified</span>}</div>
-                      <h4>{mission.location}</h4>
-                      <p>{mission.skill}</p>
-                      <button type="button" className="card-action" aria-label={`Open ${mission.location}`} onClick={() => go(`station/${mission.id}`)}>
-                        {attempt?.completed ? "Review station" : attempt ? "Resume station" : "Open station"} <ArrowRight size={16} />
-                      </button>
-                    </article>;
+              <div className="journey-layout">
+                <aside className="journey-overview" aria-label="Journey overview">
+                  <div className="overview-heading"><span className="mark"><FlaskConical size={19} /></span><strong>Your event plan</strong></div>
+                  <p>Try a change. Find the mistake. Fix the math. Test your repair.</p>
+                  <label htmlFor="journey-progress">{completeCount} of {missions.length} verified <span>{Math.round(completeCount / missions.length * 100)}%</span></label>
+                  <progress id="journey-progress" value={completeCount} max={missions.length} />
+                  <nav aria-label="Fundraiser stages">{phases.map((phase, index) => <a key={phase} href={`#phase-${index}`} onClick={(event) => {
+                    event.preventDefault();
+                    document.getElementById(`phase-${index}`)?.focus({ preventScroll: true });
+                    document.getElementById(`phase-${index}`)?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+                  }}><span>{index + 1}</span>{phase}{missions.filter((mission) => mission.phase === phase).every((mission) => progress.attempts[mission.id]?.completed) && <Check size={15} />}</a>)}</nav>
+                  <button type="button" className="text-button" onClick={() => go("report")}>View event report <ArrowRight size={15} /></button>
+                </aside>
+                <div className="journey-track">
+                  {phases.map((phase, index) => {
+                    const stations = missions.filter((mission) => mission.phase === phase);
+                    const done = stations.filter((mission) => progress.attempts[mission.id]?.completed).length;
+                    return <section className="station-group" key={phase} aria-labelledby={`phase-${index}`}>
+                      <div className="phase-heading" data-reveal><h3 id={`phase-${index}`} tabIndex={-1}><span>Stage {index + 1}</span>{phase}</h3><span>{done}/{stations.length} verified</span></div>
+                      <ol className="station-path" start={missions.indexOf(stations[0]) + 1}>
+                        {stations.map((mission) => {
+                          const Icon = glyphs[mission.id];
+                          const attempt = progress.attempts[mission.id];
+                          const position = missions.indexOf(mission);
+                          const isNext = resume?.id === mission.id;
+                          return <li className="journey-stop" key={mission.id} data-side={position % 2 ? "right" : "left"} data-complete={attempt?.completed || undefined} data-next={isNext || undefined}>
+                            <span className="stop-number" aria-hidden="true">{attempt?.completed ? <Check size={19} /> : String(position + 1).padStart(2, "0")}</span>
+                            <article className="station-card" data-reveal aria-label={`Station ${position + 1}: ${mission.location}`}>
+                              <div className="station-card-top"><span className="path-icon"><Icon size={22} /></span>
+                                {attempt?.completed ? <span className="station-complete"><Check size={14} /> Verified</span> : isNext ? <span className="station-next">Your next stop</span> : attempt ? <span className="station-draft">In progress</span> : <span className="station-draft">Station {position + 1}</span>}</div>
+                              <h4>{mission.location}</h4>
+                              <p>{mission.title}</p><span className="station-skill">{mission.skill}</span>
+                              <button type="button" className="card-action" aria-label={`Open ${mission.location}`} aria-current={isNext ? "step" : undefined} onClick={() => go(`station/${mission.id}`)}>
+                                {attempt?.completed ? "Review station" : attempt ? "Resume station" : "Open station"} <ArrowRight size={16} />
+                              </button>
+                            </article>
+                          </li>;
+                        })}
+                      </ol>
+                    </section>;
                   })}
+                  <section className="journey-goal" data-reveal aria-labelledby="goal-title">
+                    <span className="goal-icon"><Trophy size={28} /></span><span className="eyebrow">The finish line</span>
+                    <h3 id="goal-title">{firstIncomplete ? "A fundraiser ready to open." : "You made opening day happen!"}</h3>
+                    <p>{firstIncomplete ? `Verify all ${missions.length} stations to complete your event plan. Your report brings every repair and test together.` : "Every station verified. Every repair tested. Take a look at what you accomplished."}</p>
+                    <button type="button" className={`button ${firstIncomplete ? "secondary" : "primary"}`} onClick={() => go(firstIncomplete && resume ? `station/${resume.id}` : "report")}>{firstIncomplete ? "Keep the fundraiser moving" : "View event report"}<ArrowRight size={16} /></button>
+                  </section>
                 </div>
-              </section>)}
+              </div>
             </section>
           </>
         )}
@@ -202,7 +245,6 @@ export function Clinic() {
         <footer className="footer">
           <span><i aria-hidden="true" /> {completeCount} of {missions.length} stations verified</span>
           <span>{storage === "session" ? "Session progress" : "Progress saved on this device"}</span>
-          {Object.keys(progress.attempts).length > 0 && <button type="button" className="text-button" onClick={() => setModal("reset")}><RotateCcw size={14} /> Reset progress</button>}
         </footer>
       </main>
 
@@ -225,13 +267,14 @@ export function Clinic() {
         </ol>
         <button type="button" className="button primary" onClick={() => setModal(null)}>Done</button>
       </Modal>}
-      {modal === "reset" && <Modal title="Start the event again?" onClose={() => setModal(null)}>
-        <p>This clears all Event Lab repairs and saved tests on this device.</p>
+      {modal === "reset" && <Modal title="Start the event again?" alert onClose={() => setModal(null)}>
+        <p>This clears all Event Lab repairs, saved tests, and verified stations on this device. This cannot be undone. Your theme preference will stay the same.</p>
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="button ghost" onClick={() => setModal(null)}>Cancel</button>
+          <button type="button" className="button ghost" data-cancel onClick={() => setModal(null)}>Cancel</button>
           <button type="button" className="button primary" onClick={() => { resetProgress(); setModal(null); go(""); }}>Start over</button>
         </div>
       </Modal>}
+      <ScrollEffects route={route} />
     </>
   );
 }
@@ -282,7 +325,7 @@ function ScenarioControls({ mission, attempt, onChange }: { mission: Mission; at
   );
 }
 
-function Outcome({ mission, outputs, onInspect, inspected }: { mission: Mission; outputs: Output[]; onInspect: () => void; inspected: boolean }) {
+function Outcome({ mission, outputs, onInspect, inspected, completed }: { mission: Mission; outputs: Output[]; onInspect: () => void; inspected: boolean; completed: boolean }) {
   const errors = outputs.some((output) => "error" in output.result);
   const total = outputs.reduce((sum, output) => sum + ("value" in output.result ? output.result.value : 0), 0);
   const target = mission.goal.value;
@@ -305,13 +348,14 @@ function Outcome({ mission, outputs, onInspect, inspected }: { mission: Mission;
         </div>
       </div>
       {!inspected && outputs.some((output) => !output.passed) && <p className="outcome-hint">Something doesn’t add up. Use the button below to compare the answers.</p>}
+      {!completed && <p className="estimate-note">This is the workbook’s estimate. Reaching the budget or goal does not prove the formula is correct.</p>}
       <button type="button" className="button outcome-button" onClick={onInspect}><Search size={16} /> {inspectLabels[mission.id] ?? "Inspect result"} {inspected ? <ArrowDown size={16} /> : <ArrowDownRight size={16} />}</button>
     </aside>
   );
 }
 
 function CalculationTrace({ mission, values, formula, outputs }: { mission: Mission; values: readonly number[]; formula: string; outputs: Output[] }) {
-  const [focusOutput, setFocusOutput] = useState(0);
+  const [focusOutput, setFocusOutput] = useState(() => Math.max(0, outputs.findIndex((output) => !output.passed)));
   const { sheet } = scenario(mission, values);
   const output = outputs[focusOutput];
   const shownFormula = focusOutput && mission.target ? copiedFormula(formula, mission.source, mission.target) ?? formula : formula;
@@ -336,7 +380,7 @@ function CalculationTrace({ mission, values, formula, outputs }: { mission: Miss
         {mission.id === "order" && actual !== null && !output.passed && <p className="trace-note">The quote adds {currency.format(actual - shirtSubtotal)} beyond the shirt subtotal.</p>}
       </div>
       <div className="worksheet">
-        <div className="sheet-header"><Table2 size={16} /><code>{output.address}</code><code>{shownFormula}</code></div>
+        <div className="sheet-header"><Table2 size={16} /><span>{mission.outputLabels[focusOutput]}</span><code>{output.address}</code><code>{shownFormula}</code></div>
         <div className="table-scroll" tabIndex={0} role="region" aria-label="Worksheet with referenced cells">
           <table>
             <caption className="sr-only">Workbook inputs. Cells read by this formula are marked.</caption>
@@ -401,6 +445,12 @@ function RepairEditor({ mission, attempt, onEdit }: { mission: Mission; attempt:
       </div>}
       {mission.id !== "order" && mission.id !== "kits" && !attempt.completed && <>
         <p className="editor-lead">{mission.guide.edit}</p>
+        <fieldset className="repair-choices">
+          <legend>Choose how the math should work</legend>
+          <p>Select a rule to try it. The totals above update immediately. You can also edit the formula below.</p>
+          {walkthroughs[mission.id].repair.map((choice) => <button key={choice.formula} type="button" aria-pressed={attempt.formula === choice.formula}
+            onClick={() => onEdit(choice.formula)}>{choice.label}</button>)}
+        </fieldset>
         <dl className="cell-key" aria-label="Spreadsheet cell names">
           {cellNames.map(({ address, name }) => <div key={address}><dt><code>{address}</code></dt><dd>{name}</dd></div>)}
         </dl>
@@ -411,7 +461,13 @@ function RepairEditor({ mission, attempt, onEdit }: { mission: Mission; attempt:
         <input id="spreadsheet-formula" value={attempt.formula} maxLength={256} spellCheck={false} autoCapitalize="off" autoComplete="off" readOnly={attempt.completed}
           onChange={(event) => onEdit(event.target.value)} />
       </div>
-      {mission.target && <p className="copy-preview">Copied into {mission.target} <code>{copiedFormula(attempt.formula, mission.source, mission.target) ?? "Fix the syntax to preview"}</code></p>}
+      {mission.target && <div className="copy-explainer">
+        <strong>One formula, copied to two rows</strong>
+        <p>You edit {mission.source} for {mission.outputLabels[0].toLowerCase()}. The app copies it into {mission.target} for {mission.outputLabels[1].toLowerCase()}.</p>
+        <div><span>{mission.outputLabels[0]} · {mission.source}</span><code>{attempt.formula}</code></div>
+        <div><span>{mission.outputLabels[1]} · {mission.target}</span><code>{copiedFormula(attempt.formula, mission.source, mission.target) ?? "Fix the syntax to preview"}</code></div>
+        <p><code>{mission.id === "tickets" ? "D$2" : "E$2"}</code> keeps row 2 fixed. <code>B2</code> has no dollar sign, so it becomes <code>B3</code> for the next row.</p>
+      </div>}
     </>
   );
 }
@@ -428,12 +484,20 @@ function TestBench({ mission, attempt, onSelect, onSave, onRemove }: {
   const currentRun = runTest(mission, attempt.values, attempt.formula);
   const errors = currentRun.outputs.flatMap(({ result }) => "error" in result ? [result.error] : []);
   const faultsCaught = attempt.tests.map((values) => runTest(mission, values, attempt.formula));
+  const evidence = verifyMission(mission, attempt.formula, attempt.tests);
+  const walkthrough = walkthroughs[mission.id];
+  const selectedExample = walkthrough.tests.find((test) => scenarioKey(test.values) === current);
   return (
     <section className="panel test-bench" aria-labelledby="tests-title">
       <div className="panel-heading"><span className="section-icon"><FlaskConical size={20} /></span><div>
         <h2 id="tests-title" tabIndex={-1}>Test your fix</h2>
-        <p>{mission.guide.test}</p>
+        <p>Save {mission.requiredTests === 2 ? "two different useful tests" : "one useful test"}, then select Verify repair. A useful test makes an incorrect formula give the wrong answer.</p>
       </div></div>
+      <div className="test-requirements" role="group" aria-label="Test requirements" aria-live="polite">
+        <strong>{Math.min(evidence.usefulCount, mission.requiredTests)} of {mission.requiredTests} useful tests saved</strong>
+        <p>Possible mistakes your saved inputs must catch:</p>
+        {mission.requiredFaults.map((id) => <span key={id} data-covered={evidence.caught.has(id) || undefined}><span aria-hidden="true">{evidence.caught.has(id) ? <Check size={13} /> : <CircleAlert size={13} />}</span>{mission.faults.find((fault) => fault.id === id)?.label}</span>)}
+      </div>
       {!attempt.completed && <>
         <div className="test-controls">
           {mission.id === "order" && <div className="parts" role="group" aria-label="Quick test inputs">
@@ -442,8 +506,15 @@ function TestBench({ mission, attempt, onSelect, onSave, onRemove }: {
           </div>}
           {mission.id !== "order" && <p>Use <a href="#scenario-title" onClick={(event) => {
             event.preventDefault();
-            document.getElementById("scenario-title")?.focus();
+            focusStep(document.getElementById("scenario-title"));
           }}>the scenario controls</a> to change the inputs.</p>}
+          {mission.id !== "order" && <div className="guided-tests">
+            <p>{mission.requiredTests === 2 ? "Check both possible mistakes. Load each example below and save it as a separate test." : "Load this example to try a useful test, or choose your own numbers."}</p>
+            <div className="parts" role="group" aria-label="Suggested test inputs">{walkthrough.tests.map((test) => <button key={test.label} type="button" aria-pressed={scenarioKey(test.values) === current}
+              onClick={() => onSelect(test.values)}>Load test: {test.label}</button>)}</div>
+            {selectedExample && <p className="test-example-why">{selectedExample.why} Select Save test to keep these inputs.</p>}
+          </div>}
+          <p>{mission.guide.test}</p>
           <div className="test-inputs"><span>{describeInputs(mission, attempt.values)}</span>
             <button type="button" className="button secondary" disabled={alreadySaved || attempt.tests.length >= 12} onClick={onSave}>
               <Plus size={16} />{alreadySaved ? "Test saved" : "Save test"}
@@ -464,6 +535,7 @@ function TestBench({ mission, attempt, onSelect, onSave, onRemove }: {
               <p>{flags.length ? `Exposes: ${flags.map((fault) => fault.label.toLowerCase()).join(", ")}.` : "Both faulty formulas can pass this test."}</p>
               {mission.id === "order" && !catchesOriginal && <p>The old formula gives the right answer for this example. Try several shirts to see the mistake.</p>}
               <span className={`test-chip ${test.outputs.every((output) => output.passed) ? "test-pass" : "test-fail"}`}>{test.outputs.every((output) => output.passed) ? "Your repair passes" : "Your repair differs"}</span>
+              {!test.caught.some((id) => mission.requiredFaults.includes(id)) && <p>This test does not count toward the required mistakes above. Load a suggested test or change the inputs.</p>}
             </div>
             {!attempt.completed && <button type="button" className="icon-button" aria-label={`Remove test: ${describeInputs(mission, test.values)}`} onClick={() => onRemove(key)}><X size={16} /></button>}
           </li>;
@@ -488,6 +560,17 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
   const traceRef = useRef<HTMLHeadingElement>(null);
   const repairRef = useRef<HTMLHeadingElement>(null);
   const reportRef = useRef<HTMLHeadingElement>(null);
+  const guideRef = useRef<HTMLElement>(null);
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = guideRef.current;
+    if (!element || !("ResizeObserver" in window)) return;
+    const observer = new ResizeObserver(() => {
+      workspaceRef.current?.style.setProperty("--guide-clearance", `${element.getBoundingClientRect().height + 16}px`);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const fixture = scenario(mission, attempt.values);
   const outputs = runFixture(mission, fixture, attempt.formula);
   const starterMismatch = runFixture(mission, fixture, mission.faults[0].formula).some((output) => !output.passed);
@@ -498,16 +581,16 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
   const next = missions[missions.indexOf(mission) + 1];
   const Icon = glyphs[mission.id];
   const update = (patch: Partial<Attempt>) => updateAttempt(mission, patch);
-  const focus = (ref: React.RefObject<HTMLElement | null>) => requestAnimationFrame(() => ref.current?.focus());
+  const focus = (ref: React.RefObject<HTMLElement | null>) => requestAnimationFrame(() => focusStep(ref.current));
   const activeStep = attempt.completed ? stationSteps.length
     : attempt.editing ? (attempt.formula.replace(/\s+/g, "").toUpperCase() !== mission.faults[0].formula && outputs.every((output) => output.passed) ? 3 : 2)
     : starterMismatch ? (attempt.inspected ? 2 : 1) : 0;
-  const canCheckTests = attempt.tests.length >= mission.requiredTests && report?.evidencePassed !== false;
+  const canCheckTests = verifyMission(mission, attempt.formula, attempt.tests).evidencePassed;
   const nextHint = [
     mission.lead,
     `Select ${inspectLabels[mission.id] ?? "Inspect result"} to see what the answer should be.`,
     attempt.editing ? mission.guide.edit : "Look at the different answers, then select Build a repair to change the formula.",
-    canCheckTests ? "Select Verify repair to check your fix with more examples." : mission.guide.test,
+    canCheckTests ? "Select Verify repair to check your fix with more examples." : `Save ${mission.requiredTests === 2 ? "two different useful tests" : "one useful test"} in Test your fix. You can load suggested inputs there, then select Save test.`,
     "You found the mistake and checked your fix. You can review your tests below.",
   ][activeStep];
   const guideTarget = activeStep === 0 ? inputsRef : activeStep === 1 ? traceRef
@@ -525,7 +608,7 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
 
   function goToStep() {
     if (activeStep === 1) inspect();
-    else if (activeStep === 3) document.getElementById(canCheckTests ? "verify-repair" : "tests-title")?.focus();
+    else if (activeStep === 3) focusStep(document.getElementById(canCheckTests ? "verify-repair" : "tests-title"));
     else focus(guideTarget);
   }
 
@@ -552,8 +635,8 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
         </div>
       </div>
 
-      <div className="station-workspace">
-        <aside className="station-guide" aria-labelledby="station-guide-title">
+      <div ref={workspaceRef} className="station-workspace">
+        <aside ref={guideRef} className="station-guide" aria-labelledby="station-guide-title">
           <div className="station-guide-header">
             <h2 id="station-guide-title"><BookOpen size={17} /> Station guide</h2>
             <button ref={guideButton} type="button" className="text-button" aria-label="Open station guide" onClick={() => setGuide("help")}>Open guide</button>
@@ -577,13 +660,18 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
                   <p>{mission.id === "order" ? "$12 per shirt" : mission.id === "kits" ? "Stock available for setup" : mission.rule}</p></div>
               </div>
               <ScenarioControls mission={mission} attempt={attempt} onChange={(values) => update({ values })} />
-              <div className="scenario-tip"><span><ArrowDownRight size={17} /></span><p>{attempt.editing ? "Try another input to see how your formula responds." : mission.lead}</p></div>
+              <div className="scenario-tip"><span><ArrowDownRight size={17} /></span><div><p>{attempt.editing ? "Try another input to see how your formula responds." : mission.lead}</p>
+                {!attempt.completed && <button className="text-button" type="button" onClick={() => update({ values: mission.reveal })}>Try the starter example</button>}
+              </div></div>
             </section>
-            <Outcome mission={mission} outputs={outputs} inspected={attempt.inspected} onInspect={inspect} />
+            <Outcome mission={mission} outputs={outputs} inspected={attempt.inspected} completed={attempt.completed} onInspect={inspect} />
           </div>
 
           {attempt.inspected && <section className="panel inspect-panel" aria-labelledby="trace-title">
             <div className="panel-heading"><span className="section-icon"><Search size={20} /></span><div><h2 ref={traceRef} id="trace-title" tabIndex={-1}>Trace the calculation</h2><p>{mission.rule}</p></div></div>
+            <div className="walkthrough-note"><h3>Understand the original mistake</h3><p>{walkthroughs[mission.id].explanation}</p>
+              <details><summary>See the starter example worked out</summary><p>{walkthroughs[mission.id].notice}</p><p>These are the starter example’s numbers. The comparison below follows your current inputs.</p></details>
+            </div>
             <CalculationTrace mission={mission} values={attempt.values} formula={attempt.formula} outputs={outputs} />
             {!attempt.editing && <div className="inspect-action">
               {starterMismatch ? <button type="button" className="button primary" onClick={() => { update({ editing: true }); focus(repairRef); }}>Build a repair <ArrowRight size={17} /></button>
@@ -602,7 +690,7 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
                 onRemove={(key) => update({ tests: attempt.tests.filter((values) => scenarioKey(values) !== key), checked: false })} />
             </div>
             {!attempt.completed && <div className="verify-action">
-              <p>See whether your fix still works when the numbers change.</p>
+              <p>Verify checks your formula with your saved tests and other numbers. You need {mission.requiredTests === 2 ? "two different useful tests" : "one useful test"} to finish.</p>
               <button id="verify-repair" className="button primary" type="button" disabled={!attempt.formula.trim()} onClick={checkRepair}>Verify repair <ArrowRight size={17} /></button>
             </div>}
           </>}
@@ -610,10 +698,16 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
           {report && <section className={`panel result-panel ${report.passed ? "passed" : ""}`} aria-labelledby="result-title">
             <div className="result-heading">
               <div><h2 tabIndex={-1} id="result-title" ref={reportRef}>{report.passed ? "Repair verified" : "Review your verification"}</h2>
-                {report.passed && <p>{mission.takeaway}</p>}
+                {report.passed && <><p>{mission.takeaway}</p><p>The numbers above now show the event plan. Your saved test inputs are kept in Test your fix.</p></>}
               </div>
               {report.passed && <button className="button primary" type="button" onClick={advance}>{next ? `Continue to ${next.location.toLowerCase()}` : "View event report"} <ArrowRight size={17} /></button>}
             </div>
+            {!report.passed && <div className="verification-help">
+              <p>{!report.formulaPassed ? "First, check the rule you chose in Repair the rule. Compare its results with Should be in the trace." : "Your formula works. Finish the test requirements to complete this station."}</p>
+              <button type="button" className="button secondary" onClick={() => {
+                focusStep(document.getElementById(report.formulaPassed ? "tests-title" : "repair-title"));
+              }}>{report.formulaPassed ? "Return to test examples" : "Return to your formula"} <ArrowRight size={15} /></button>
+            </div>}
             <div className="result-checks">
               <div><strong>{report.formulaPassed ? "Formula passes" : "Formula needs a change"}</strong>
                 <p>{report.formulaPassed ? "Your repair matches the rule on all checked inputs." : "Compare the workbook and expected outputs below."}</p></div>
@@ -640,8 +734,10 @@ function MissionWorkspace({ mission, attempt, heading, advance }: {
       {guide && <Modal title={`${mission.location} guide`} onClose={closeGuide}>
         <p>{mission.objective}</p>
         {guide === "intro" ? <>
-          <div className="guide-first"><strong>Start here</strong><p>{mission.lead}</p></div>
+          <div className="guide-first"><strong>{attempt.completed ? "Station already verified" : attempt.editing ? "Pick up where you left off" : "Start here"}</strong><p>{attempt.completed ? "You can review your repair and saved tests, then continue to the next station." : attempt.editing ? "Your formula and saved tests are still here. Close this guide and follow the current step in the station guide." : mission.lead}</p></div>
           <p>A formula is the math a spreadsheet uses to get an answer. You’ll find where that math goes wrong, fix it, and test it.</p>
+          {mission.target && <p>You will edit one formula. The app automatically copies it into the next row. You’ll check both rows.</p>}
+          <p>To finish: repair the formula, save {mission.requiredTests === 2 ? "two different useful tests" : "one useful test"}, and select Verify repair. A test is a set of input numbers you keep as evidence.</p>
           <p>The station guide stays beside your work.</p>
         </> : <ol className="instructions">
           <li><strong>{stationSteps[0]}.</strong> {mission.lead}</li>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { chromium } from "playwright";
 import { createPreviewServer } from "../scripts/serve.mjs";
+import { auditStations } from "./stations-browser.mjs";
 
 const server = createPreviewServer().listen(0, "127.0.0.1");
 await once(server, "listening");
@@ -19,7 +20,7 @@ async function startStation(page, location) {
 
 try {
   browser = await chromium.launch();
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
   const page = await context.newPage();
   const external = [];
   const errors = [];
@@ -30,14 +31,43 @@ try {
     return route.abort();
   });
   assert.equal((await page.goto(origin)).status(), 200);
-  await page.getByRole("heading", { name: "Choose a station" }).waitFor();
+  await page.getByRole("heading", { name: "Small fixes. Big opening day." }).waitFor();
+  assert.match(await page.locator("body").evaluate((element) => getComputedStyle(element).backgroundImage), /data:image\/svg/);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-copy")).opacity === "1");
+  await page.screenshot({ path: "/tmp/event-lab-home-light.png", animations: "disabled" });
   assert.equal(await page.locator(".station-card").count(), 11);
+  assert.equal(await page.locator('.journey-stop[data-next] h4').textContent(), "Merch desk");
+  assert.equal(await page.getByRole("progressbar").getAttribute("value"), "0");
+  const finish = page.locator(".journey-goal");
+  await page.waitForFunction(() => document.querySelector(".journey-goal")?.classList.contains("reveal-ready"));
+  assert.equal(await finish.evaluate((element) => getComputedStyle(element).opacity), "0");
+  await finish.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".journey-goal")).opacity === "1");
+  for (const card of await page.locator(".station-card").all()) await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "/tmp/event-lab-path.png", fullPage: true, animations: "disabled" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await button(page, "Dark theme").click();
+  assert.equal(await button(page, "Dark theme").getAttribute("aria-pressed"), "true");
+  await page.reload();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  assert.match(await page.locator("body").evaluate((element) => getComputedStyle(element).backgroundImage), /data:image\/svg/);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".home-copy")).opacity === "1");
+  await page.screenshot({ path: "/tmp/event-lab-home-dark.png", animations: "disabled" });
+  await button(page, "Reset progress").click();
+  await page.getByRole("alertdialog", { name: "Start the event again?" }).waitFor();
+  assert.equal(await button(page, "Cancel").evaluate((element) => element === document.activeElement), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("alertdialog").count(), 0);
   await button(page, "How to play").click();
   await page.getByRole("dialog", { name: "How to play Event Lab" }).waitFor();
   await button(page, "Done").click();
   await button(page, "Start the fundraiser").click();
   await page.getByRole("heading", { name: "Approve the shirt order", level: 1 }).waitFor();
   await startStation(page, "Merch desk");
+  assert.equal(await page.locator("body").evaluate((element) => getComputedStyle(element).backgroundImage), "none");
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".outcome")).opacity === "1");
+  await page.screenshot({ path: "/tmp/event-lab-station-dark.png", fullPage: true, animations: "disabled" });
   await guide(page).locator('[aria-current="step"]').filter({ hasText: "Try a change" }).waitFor();
   await button(page, "Open station guide").click();
   await page.getByRole("dialog", { name: "Merch desk guide" }).waitFor();
@@ -125,13 +155,20 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "The event is ready", level: 1 }).waitFor();
 
-  const mobile = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true, deviceScaleFactor: 1, hasTouch: true });
+  const mobile = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true, deviceScaleFactor: 1, hasTouch: true, reducedMotion: "reduce", colorScheme: "dark" });
   await mobile.addInitScript(() => {
     Object.defineProperty(window, "localStorage", { get() { throw new Error("Blocked by browser"); } });
   });
   const mobilePage = await mobile.newPage();
   await mobilePage.goto(origin);
   await mobilePage.getByText("Progress lasts for this session.").waitFor();
+  await mobilePage.screenshot({ path: "/tmp/event-lab-mobile-dark.png", fullPage: true });
+  assert.equal(await mobilePage.locator("html").getAttribute("data-theme"), "dark");
+  assert.equal(await mobilePage.locator(".reveal-ready").count(), 0);
+  assert.equal(await mobilePage.locator(".station-card").last().evaluate((element) => getComputedStyle(element).opacity), "1");
+  assert.ok(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await button(mobilePage, "Dark theme").click();
+  assert.equal(await mobilePage.locator("html").getAttribute("data-theme"), "light");
   await button(mobilePage, "Start the fundraiser").click();
   await startStation(mobilePage, "Merch desk");
   await button(mobilePage, "$5 shipping").click();
@@ -142,11 +179,12 @@ try {
   assert.equal(await mobilePage.getByTestId("live-total").textContent(), "$68.00");
   await button(mobilePage, "Reset progress").click();
   await button(mobilePage, "Start over").click();
+  assert.equal(await mobilePage.locator("html").getAttribute("data-theme"), "light");
   await button(mobilePage, "Start the fundraiser").click();
   await startStation(mobilePage, "Merch desk");
   assert.equal(await mobilePage.getByTestId("live-total").textContent(), "$48.00");
 
-  const shared = await browser.newContext();
+  const shared = await browser.newContext({ colorScheme: "light" });
   const merchTab = await shared.newPage();
   const supplyTab = await shared.newPage();
   await Promise.all([merchTab.goto(origin), supplyTab.goto(origin)]);
@@ -164,9 +202,28 @@ try {
   await startStation(supplyTab, "Supply room");
   assert.equal(await number(supplyTab, "Notebooks").inputValue(), "7");
 
+  await merchTab.evaluate(() => localStorage.setItem("unrelated-app:keep", "yes"));
+  await button(merchTab, "Dark theme").click();
+  await supplyTab.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+  await button(merchTab, "Reset progress").click();
+  await button(merchTab, "Cancel").click();
+  assert.equal(await merchTab.getByTestId("live-total").textContent(), "$68.00");
+  await button(merchTab, "Reset progress").click();
+  await button(merchTab, "Start over").click();
+  await supplyTab.waitForFunction(() => document.getElementById("input-B4")?.value === "0");
+  assert.equal(await merchTab.evaluate(() => localStorage.getItem("unrelated-app:keep")), "yes");
+  assert.equal(await merchTab.locator("html").getAttribute("data-theme"), "dark");
+  assert.equal(await merchTab.getByRole("progressbar").getAttribute("value"), "0");
+  await merchTab.reload();
+  assert.equal(await merchTab.locator(".journey-stop[data-complete]").count(), 0);
+  await button(merchTab, "Start the fundraiser").click();
+  await startStation(merchTab, "Merch desk");
+  assert.equal(await merchTab.getByTestId("live-total").textContent(), "$48.00");
+
   assert.deepEqual(external, []);
   assert.deepEqual(errors, []);
-  console.log("Browser checks passed: all missions, weak evidence, draft recovery, offline completion, and session-only reset.");
+  await auditStations(browser, origin);
+  console.log("Browser checks passed: all missions, scroll reveals, reduced motion, persistent themes, mobile layouts, offline completion, draft recovery, and cross-tab and session-only reset.");
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));

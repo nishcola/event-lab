@@ -123,16 +123,16 @@ export const missions: readonly Mission[] = [
     eventInputs: [6, 4, 8],
     referenceFormula: "=B2*D$2",
     guide: {
-      edit: "Select Student revenue to see its formula. A dollar sign before the row number keeps the ticket price pointing to the same row for both groups.",
-      test: "Keep tickets at $8. Save one test with the same number of adult and student tickets. Then save another with adult tickets and zero student tickets.",
+      edit: "The ticket count must change from B2 to B3 for students. Keep the price on row 2 using D$2. Choose a rule below, then compare both revenue rows.",
+      test: "Check two possible mistakes: losing the shared price and reusing the adult count. Load Equal groups and save it. Then load No student sales and save that separately.",
     },
     faults: [
-      { id: "moving-price", label: "Copies the shared price into the next row", formula: "=B2*D2" },
+      { id: "moving-price", label: "Looks for the price in the blank student row", formula: "=B2*D2" },
       { id: "frozen-quantity", label: "Uses the adult count for both groups", formula: "=$B$2*D$2" },
     ],
     requiredFaults: ["moving-price", "frozen-quantity"], requiredTests: 2,
     verification: [[3, 7, 6], [10, 2, 12.5], [0, 8, 9]],
-    rule: "Each group uses its own ticket count. Both groups use the same price from D2.",
+    rule: "Adult and student tickets cost the same price. Multiply each group’s own ticket count by the shared price in D2, then add the two revenues.",
     lead: "Set Student tickets to 4. Each one costs $8, so check whether the spreadsheet adds $32.",
     takeaway: "Test a copied formula with two distinguishable rows. One reference should move with the row and one should remain fixed.",
     createFixture: ([adults, students, price]) => ({

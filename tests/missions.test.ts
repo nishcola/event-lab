@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { missions, runTest, verifyMission } from "../lib/cases";
+import { walkthroughs } from "../lib/walkthroughs";
 
 describe("Event Lab missions", () => {
   it("opens on a matching $48 quote and changing shipping exposes the $68 quote", () => {
@@ -82,6 +83,26 @@ describe("Event Lab missions", () => {
     for (const mission of missions) {
       const caught = new Set(mission.verification.flatMap((values) => runTest(mission, values, "=0").caught));
       expect(mission.faults.every((fault) => caught.has(fault.id))).toBe(true);
+    }
+  });
+
+  it("lets each station finish using its suggested test inputs and a guided repair", () => {
+    for (const mission of missions) {
+      const guide = walkthroughs[mission.id];
+      expect(guide, mission.id).toBeDefined();
+      expect(guide.tests.length, mission.id).toBeGreaterThanOrEqual(mission.requiredTests);
+      for (const { values } of guide.tests) {
+        expect(values, mission.id).toHaveLength(mission.inputs.length);
+        mission.inputs.forEach((input, index) => {
+          expect(values[index], mission.id).toBeGreaterThanOrEqual(input.min);
+          expect(values[index], mission.id).toBeLessThanOrEqual(input.max);
+          if (input.options) expect(input.options.map((option) => option.value), mission.id).toContain(values[index]);
+        });
+      }
+      expect(verifyMission(mission, mission.referenceFormula, guide.tests.map((test) => test.values)).passed, mission.id).toBe(true);
+      if (mission.id !== "order" && mission.id !== "kits") {
+        expect(guide.repair.some((choice) => choice.formula === mission.referenceFormula), mission.id).toBe(true);
+      }
     }
   });
 });

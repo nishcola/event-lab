@@ -2,6 +2,10 @@
 
 Event Lab is an interactive fundraiser simulation for high school learners practicing spreadsheet debugging. Start with the shirt order or pick any of the eleven interactive stations on the homepage. In each station, change a scenario, inspect the calculation, repair the formula, and design a test that exposes the original mistake. Every station opens with a short guide and example inputs learners can load. The guide then stays beside the activity on larger screens and at the top on phones, updating as learners move through each step. The event report shows verified totals and the mistakes exposed by the learner's own tests.
 
+The homepage follows a numbered path through four stages to opening day, highlighting the next station and showing overall progress. Sections reveal as you scroll, with motion disabled when the browser requests reduced motion. The header provides a light/dark theme toggle and a Reset progress button on every screen. The theme follows your system until you choose one, then saves your preference on this device. Reset asks for confirmation before clearing station drafts, tests, and completions; it preserves your theme and unrelated browser storage.
+
+Each station includes a starter example, a plain-language explanation of the mistake, repair controls that do not require typing formula syntax, and suggested tests with explanations. A checklist shows which mistakes the saved inputs catch and whether enough useful tests have been saved. See [the station walkthrough review](docs/station-usability-review.md) for the station-by-station changes and the remaining learner validation.
+
 | Phase | Stations |
 | --- | --- |
 | Setup | Merch desk, Supply room, Box office |
@@ -44,7 +48,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright test uses the local static preview and covers the homepage, instructions, all eleven stations, weak-test feedback, reload, the final report, completion with the browser disconnected, and mobile session-only progress. Chromium installation is needed only for browser tests.
+The Playwright test uses the local static preview and covers the numbered path, scroll reveals, reduced motion, theme persistence and synchronization, instructions, all eleven stations, weak-test feedback, reload, the final report, offline completion, mobile layout, and progress reset with shared tabs or session-only storage. An additional walkthrough completes every station on desktop and mobile using the guided repair and test controls. It captures visual checks in `/tmp/event-lab-*.png` and `/tmp/event-lab-stations/`. Chromium installation is needed only for browser tests.
 
 ## Learner pilot and live presentation
 
